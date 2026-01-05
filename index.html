@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BolMarathi Vision</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+<style>
+body { font-family: Arial; text-align: center; background: #f4f4f4; }
+button { padding: 10px 20px; font-size: 16px; margin: 10px; }
+</style>
+</head>
+
+<body>
+<h2>🎥 BolMarathi Vision</h2>
+<button onclick="init()">Start Camera</button>
+<div id="webcam-container"></div>
+<h3 id="result">Prediction दिसेल इथे</h3>
+
+<script>
+const URL = "https://teachablemachine.withgoogle.com/models/WWja4kcwy/";
+
+let model, webcam;
+let lastSpoken = "";
+
+const marathiMap = {
+  "A": "अ",
+  "B": "ब",
+  "C": "क",
+  "D": "ड"
+  // तुमच्या classes प्रमाणे add करा
+};
+
+async function init() {
+  const modelURL = URL + "model.json";
+  const metadataURL = URL + "metadata.json";
+
+  model = await tmImage.load(modelURL, metadataURL);
+
+  webcam = new tmImage.Webcam(300, 300, true); // true = FLIP CAMERA
+  await webcam.setup();
+  await webcam.play();
+  window.requestAnimationFrame(loop);
+
+  document.getElementById("webcam-container").appendChild(webcam.canvas);
+}
+
+async function loop() {
+  webcam.update();
+  await predict();
+  window.requestAnimationFrame(loop);
+}
+
+async function predict() {
+  const prediction = await model.predict(webcam.canvas);
+
+  let best = prediction[0];
+  for (let p of prediction) {
+    if (p.probability > best.probability) best = p;
+  }
+
+  if (best.probability > 0.8) {
+    const label = best.className;
+    const marathi = marathiMap[label] || label;
+
+    document.getElementById("result").innerText =
+      label + " → " + marathi;
+
+    if (lastSpoken !== marathi) {
+      speakMarathi(marathi);
+      lastSpoken = marathi;
+    }
+  }
+}
+
+function speakMarathi(text) {
+  const msg = new SpeechSynthesisUtterance(text);
+  msg.lang = "mr-IN";
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(msg);
+}
+</script>
+</body>
+</html>
