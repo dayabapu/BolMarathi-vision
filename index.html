@@ -7,23 +7,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
 
 <style>
-  body {
-    font-family: Arial, sans-serif;
-    text-align: center;
-    background: #f2f2f2;
-    padding: 20px;
-  }
-  video {
-    border: 2px solid #333;
-    border-radius: 10px;
-    margin-top: 10px;
-  }
-  button {
-    padding: 10px 18px;
-    margin: 8px;
-    font-size: 16px;
-    cursor: pointer;
-  }
+  body { text-align: center; font-family: Arial; background:#f2f2f2; }
+  video { border:2px solid #333; border-radius:10px; }
+  button { padding:10px 18px; margin:8px; font-size:16px; }
 </style>
 </head>
 
@@ -31,7 +17,7 @@
 
 <h2>Marathi Speakable AI</h2>
 
-<video id="webcam" autoplay playsinline width="400" height="300"></video>
+<video id="video" autoplay playsinline width="400" height="300"></video>
 
 <br>
 <button onclick="startCamera()">Start Camera</button>
@@ -40,77 +26,67 @@
 <h3 id="result">Prediction: --</h3>
 
 <script>
-  const MODEL_URL = "https://teachablemachine.withgoogle.com/models/qNs3g87f3/";
+const MODEL_URL = "https://teachablemachine.withgoogle.com/models/qNs3g87f3/";
 
-  let model = null;
-  let webcam = null;
-  let isFlipped = true;        // mirror
-  let facingMode = "user";    // user / environment
-  let lastSpoken = "";
-  let cameraStarted = false;
+let model;
+let video = document.getElementById("video");
+let facingMode = "user";
+let lastSpoken = "";
 
-  async function startCamera() {
-    if (cameraStarted) return;
+async function startCamera() {
+  model = await tmImage.load(
+    MODEL_URL + "model.json",
+    MODEL_URL + "metadata.json"
+  );
 
-    model = await tmImage.load(
-      MODEL_URL + "model.json",
-      MODEL_URL + "metadata.json"
-    );
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facingMode },
+    audio: false
+  });
 
-    webcam = new tmImage.Webcam(400, 300, isFlipped);
+  video.srcObject = stream;
+  requestAnimationFrame(loop);
+}
 
-    await webcam.setup({ facingMode: facingMode });
-    await webcam.play();
+async function loop() {
+  const predictions = await model.predict(video);
 
-    document.getElementById("webcam").srcObject = webcam.webcam;
+  let best = predictions.reduce((a, b) =>
+    a.probability > b.probability ? a : b
+  );
 
-    cameraStarted = true;
-    window.requestAnimationFrame(loop);
-  }
+  document.getElementById("result").innerText =
+    "Prediction: " + best.className;
 
-  async function loop() {
-    if (!cameraStarted) return;
+  speakMarathi(best.className, best.probability);
 
-    webcam.update();
-    const predictions = await model.predict(webcam.canvas);
+  requestAnimationFrame(loop);
+}
 
-    let best = predictions.reduce((a, b) =>
-      a.probability > b.probability ? a : b
-    );
+function speakMarathi(text, confidence) {
+  if (confidence < 0.8) return;
+  if (text === lastSpoken) return;
 
-    document.getElementById("result").innerText =
-      "Prediction: " + best.className;
+  lastSpoken = text;
+  const msg = new SpeechSynthesisUtterance(text);
+  msg.lang = "mr-IN";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(msg);
+}
 
-    speakMarathi(best.className, best.probability);
+async function flipCamera() {
+  if (!video.srcObject) return;
 
-    window.requestAnimationFrame(loop);
-  }
+  video.srcObject.getTracks().forEach(track => track.stop());
+  facingMode = facingMode === "user" ? "environment" : "user";
 
-  function speakMarathi(text, confidence) {
-    if (confidence < 0.8) return;
-    if (text === lastSpoken) return;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facingMode },
+    audio: false
+  });
 
-    lastSpoken = text;
-    const msg = new SpeechSynthesisUtterance(text);
-    msg.lang = "mr-IN";
-    speechSynthesis.cancel();
-    speechSynthesis.speak(msg);
-  }
-
-  async function flipCamera() {
-    if (!cameraStarted) return;
-
-    await webcam.stop();
-
-    isFlipped = !isFlipped;
-    facingMode = facingMode === "user" ? "environment" : "user";
-
-    webcam = new tmImage.Webcam(400, 300, isFlipped);
-    await webcam.setup({ facingMode: facingMode });
-    await webcam.play();
-
-    document.getElementById("webcam").srcObject = webcam.webcam;
-  }
+  video.srcObject = stream;
+}
 </script>
 
 </body>
