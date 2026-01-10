@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <title>Marathi Speakable AI</title>
 
-<!-- Teachable Machine -->
 <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
 
 <style>
@@ -35,6 +34,7 @@
 <video id="webcam" autoplay playsinline width="400" height="300"></video>
 
 <br>
+<button onclick="startCamera()">Start Camera</button>
 <button onclick="flipCamera()">Flip Camera</button>
 
 <h3 id="result">Prediction: --</h3>
@@ -42,31 +42,35 @@
 <script>
   const MODEL_URL = "https://teachablemachine.withgoogle.com/models/qNs3g87f3/";
 
-  let model, webcam;
-  let isFlipped = true;          // mirror
-  let facingMode = "user";      // user / environment
+  let model = null;
+  let webcam = null;
+  let isFlipped = true;        // mirror
+  let facingMode = "user";    // user / environment
   let lastSpoken = "";
+  let cameraStarted = false;
 
-  async function init() {
+  async function startCamera() {
+    if (cameraStarted) return;
+
     model = await tmImage.load(
       MODEL_URL + "model.json",
       MODEL_URL + "metadata.json"
     );
 
-    await startCamera();
-    window.requestAnimationFrame(loop);
-  }
-
-  async function startCamera() {
     webcam = new tmImage.Webcam(400, 300, isFlipped);
 
     await webcam.setup({ facingMode: facingMode });
     await webcam.play();
 
     document.getElementById("webcam").srcObject = webcam.webcam;
+
+    cameraStarted = true;
+    window.requestAnimationFrame(loop);
   }
 
   async function loop() {
+    if (!cameraStarted) return;
+
     webcam.update();
     const predictions = await model.predict(webcam.canvas);
 
@@ -83,7 +87,7 @@
   }
 
   function speakMarathi(text, confidence) {
-    if (confidence < 0.8) return;       // speak only if confident
+    if (confidence < 0.8) return;
     if (text === lastSpoken) return;
 
     lastSpoken = text;
@@ -94,15 +98,19 @@
   }
 
   async function flipCamera() {
+    if (!cameraStarted) return;
+
     await webcam.stop();
 
     isFlipped = !isFlipped;
     facingMode = facingMode === "user" ? "environment" : "user";
 
-    await startCamera();
-  }
+    webcam = new tmImage.Webcam(400, 300, isFlipped);
+    await webcam.setup({ facingMode: facingMode });
+    await webcam.play();
 
-  init();
+    document.getElementById("webcam").srcObject = webcam.webcam;
+  }
 </script>
 
 </body>
