@@ -2,85 +2,108 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>BolMarathi Vision</title>
+<title>Marathi Speakable AI</title>
 
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<!-- Teachable Machine -->
 <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
 
 <style>
-body { font-family: Arial; text-align: center; background: #f4f4f4; }
-button { padding: 10px 20px; font-size: 16px; margin: 10px; }
+  body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    background: #f2f2f2;
+    padding: 20px;
+  }
+  video {
+    border: 2px solid #333;
+    border-radius: 10px;
+    margin-top: 10px;
+  }
+  button {
+    padding: 10px 18px;
+    margin: 8px;
+    font-size: 16px;
+    cursor: pointer;
+  }
 </style>
 </head>
 
 <body>
-<h2>🎥 BolMarathi Vision</h2>
-<button onclick="init()">Start Camera</button>
-<div id="webcam-container"></div>
-<h3 id="result">Prediction दिसेल इथे</h3>
+
+<h2>Marathi Speakable AI</h2>
+
+<video id="webcam" autoplay playsinline width="400" height="300"></video>
+
+<br>
+<button onclick="flipCamera()">Flip Camera</button>
+
+<h3 id="result">Prediction: --</h3>
 
 <script>
-const URL = "https://teachablemachine.withgoogle.com/models/WWja4kcwy/";
+  const MODEL_URL = "https://teachablemachine.withgoogle.com/models/qNs3g87f3/";
 
-let model, webcam;
-let lastSpoken = "";
+  let model, webcam;
+  let isFlipped = true;          // mirror
+  let facingMode = "user";      // user / environment
+  let lastSpoken = "";
 
-const marathiMap = {
-  "A": "अ",
-  "B": "ब",
-  "C": "क",
-  "D": "ड"
-  // तुमच्या classes प्रमाणे add करा
-};
+  async function init() {
+    model = await tmImage.load(
+      MODEL_URL + "model.json",
+      MODEL_URL + "metadata.json"
+    );
 
-async function init() {
-  const modelURL = URL + "model.json";
-  const metadataURL = URL + "metadata.json";
-
-  model = await tmImage.load(modelURL, metadataURL);
-
-  webcam = new tmImage.Webcam(300, 300, true); // true = FLIP CAMERA
-  await webcam.setup();
-  await webcam.play();
-  window.requestAnimationFrame(loop);
-
-  document.getElementById("webcam-container").appendChild(webcam.canvas);
-}
-
-async function loop() {
-  webcam.update();
-  await predict();
-  window.requestAnimationFrame(loop);
-}
-
-async function predict() {
-  const prediction = await model.predict(webcam.canvas);
-
-  let best = prediction[0];
-  for (let p of prediction) {
-    if (p.probability > best.probability) best = p;
+    await startCamera();
+    window.requestAnimationFrame(loop);
   }
 
-  if (best.probability > 0.8) {
-    const label = best.className;
-    const marathi = marathiMap[label] || label;
+  async function startCamera() {
+    webcam = new tmImage.Webcam(400, 300, isFlipped);
+
+    await webcam.setup({ facingMode: facingMode });
+    await webcam.play();
+
+    document.getElementById("webcam").srcObject = webcam.webcam;
+  }
+
+  async function loop() {
+    webcam.update();
+    const predictions = await model.predict(webcam.canvas);
+
+    let best = predictions.reduce((a, b) =>
+      a.probability > b.probability ? a : b
+    );
 
     document.getElementById("result").innerText =
-      label + " → " + marathi;
+      "Prediction: " + best.className;
 
-    if (lastSpoken !== marathi) {
-      speakMarathi(marathi);
-      lastSpoken = marathi;
-    }
+    speakMarathi(best.className, best.probability);
+
+    window.requestAnimationFrame(loop);
   }
-}
 
-function speakMarathi(text) {
-  const msg = new SpeechSynthesisUtterance(text);
-  msg.lang = "mr-IN";
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(msg);
-}
+  function speakMarathi(text, confidence) {
+    if (confidence < 0.8) return;       // speak only if confident
+    if (text === lastSpoken) return;
+
+    lastSpoken = text;
+    const msg = new SpeechSynthesisUtterance(text);
+    msg.lang = "mr-IN";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(msg);
+  }
+
+  async function flipCamera() {
+    await webcam.stop();
+
+    isFlipped = !isFlipped;
+    facingMode = facingMode === "user" ? "environment" : "user";
+
+    await startCamera();
+  }
+
+  init();
 </script>
+
 </body>
 </html>
